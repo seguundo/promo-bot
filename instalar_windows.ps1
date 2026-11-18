@@ -82,10 +82,12 @@ SESSION_NAME=conta
 ONLY_CHATS=
 IGNORE_CHATS=
 DEDUP_HOURS=12
+GEMINI_API_KEY=
+GEMINI_MODEL=
 ANTHROPIC_API_KEY=
 AI_MODEL=claude-haiku-5-5
+AI_JUDGE_DEALS=0
 AI_PREFILTER_DISCOUNT=30
-AI_MAX_PER_DAY=300
 "@
     [IO.File]::WriteAllText($envFile, ($text -replace "`r", ""), (New-Object Text.UTF8Encoding $false))
     $apiHash = $null; $botToken = $null; $text = $null

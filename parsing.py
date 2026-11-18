@@ -330,6 +330,16 @@ def extract_title(text: str) -> str | None:
     return best
 
 
+def is_junk_title(title: str | None) -> bool:
+    """Título guardado que hoje seria rejeitado (rodapé "#publi...", "clique em mais", nome de grupo em CAIXA ALTA)."""
+    if not title:
+        return False
+    if _SKIP_LINE.search(normalize(title)):
+        return True
+    letters = [c for c in title if c.isalpha()]
+    return bool(letters) and sum(c.isupper() for c in letters) / len(letters) > 0.7
+
+
 def product_tokens(title: str) -> list[str]:
     n = re.sub(r"[^a-z0-9 ]", " ", normalize(title))
     # números soltos ficam (3 tomadas x 6 tomadas, kit com 2 x kit com 5)

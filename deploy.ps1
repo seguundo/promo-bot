@@ -35,7 +35,8 @@ Write-Host "Testando conexão com o servidor..." -ForegroundColor Yellow
 Run-Remote "echo conectado; mkdir -p ~/promobot"
 
 Write-Host "Enviando arquivos..." -ForegroundColor Yellow
-$files = 'bot.py','parsing.py','ai.py','storage.py','login.py','install.sh','requirements.txt','test_parsing.py','.env.example','README.md' |
+$files = 'bot.py','parsing.py','ai.py','storage.py','search.py','links.py','calibrate.py','persona.py','login.py',
+         'install.sh','requirements.txt','test_parsing.py','.env.example','README.md','avatar.jpg' |
     ForEach-Object { Join-Path $here $_ }
 & scp -i $key -o StrictHostKeyChecking=accept-new @files "$($script:target):~/promobot/"
 if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar os arquivos" }
@@ -56,7 +57,8 @@ if ($hasEnv -and ((Read-Host "Já existe configuração no servidor. Manter? (S/
     $apiId    = (Read-Host "   api_id (número, do my.telegram.org)").Trim()
     $apiHash  = Ask-Secret "   api_hash (do my.telegram.org)"
     $botToken = Ask-Secret "   token do bot (do @BotFather)"
-    $anth     = Ask-Secret "   chave da IA Anthropic (opcional, Enter para pular)"
+    $gemini   = Ask-Secret "   chave da IA grátis do Gemini (opcional, Enter para pular)"
+    $anth     = ""
 
     $envText = @"
 API_ID=$apiId
@@ -66,14 +68,16 @@ SESSION_NAME=conta
 ONLY_CHATS=
 IGNORE_CHATS=
 DEDUP_HOURS=12
+GEMINI_API_KEY=$gemini
+GEMINI_MODEL=
 ANTHROPIC_API_KEY=$anth
 AI_MODEL=claude-haiku-5-5
+AI_JUDGE_DEALS=0
 AI_PREFILTER_DISCOUNT=30
-AI_MAX_PER_DAY=300
 "@
     $envText | & ssh -i $key $script:target "tr -d '\r' > ~/promobot/.env && chmod 600 ~/promobot/.env"
     if ($LASTEXITCODE -ne 0) { throw "Falha ao salvar a configuração" }
-    $apiHash = $null; $botToken = $null; $anth = $null; $envText = $null
+    $apiHash = $null; $botToken = $null; $anth = $null; $gemini = $null; $envText = $null
 }
 
 & ssh -i $key $script:target "test -f ~/promobot/conta.session"

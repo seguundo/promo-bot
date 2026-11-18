@@ -41,7 +41,7 @@ from parsing import (
 )
 import persona
 from links import needs_resolving, pid_from_url, resolve_pid
-from parsing import AlertSpec, CouponDeal, is_spam, parse_coupon, sold_out_words
+from parsing import AlertSpec, CouponDeal, is_junk_title, is_spam, parse_coupon, sold_out_words
 from persona import HELP_OWNER_EXTRA, HELP_USER
 from search import Result, parse_question, search, spec_to_command
 from storage import Storage
@@ -102,8 +102,9 @@ if llm:
     assistant = Assistant(llm, persona.AI_SYSTEM)
     if os.getenv("AI_JUDGE_DEALS", "0") == "1":
         judge = DealJudge(llm)
-    if "AI_MAX_PER_DAY" not in os.environ and llm.name.startswith("Gemini"):
-        AI_MAX_PER_DAY = 150  # o plano grátis do Gemini tem limite diário: não gasta tudo
+    if llm.name.startswith("Gemini"):
+        # o plano grátis do Gemini tem limite diário: não gasta tudo (vale mesmo com AI_MAX_PER_DAY antigo no .env)
+        AI_MAX_PER_DAY = int(os.getenv("GEMINI_MAX_PER_DAY", "150"))
 
 
 # ------------------------------------------------------------ estado e configurações
@@ -1394,6 +1395,24 @@ async def main() -> None:
     log.info("Logado como %s; bot @%s; IA %s; %d amigos", me.first_name, bot_me.username,
              llm.name if llm else "desligada", len(storage.list_users()))
     await notify(OWNER_ID, "🤖 Promo BOT de volta ao trabalho. Tô de olho nos seus grupos!")
+    async def cleanup_history() -> int:
+        """Faxina do histórico: tira "produtos" que são lixo e dados de grupos que você saiu.
+        Se não conseguir ler a lista de grupos, não apaga nada de grupo."""
+        removed = storage.purge_junk_titles(is_junk_title)
+        try:
+            current = {d.id async for d in user.iter_dialogs() if (d.is_group or d.is_channel) and watched(d.id)}
+        except Exception as e:  # noqa: BLE001
+            log.warning("Faxina: não consegui ler a lista de grupos (%s); não apaguei dados de grupos", e)
+            current = set()
+        gone_names: list[str] = []
+        if len(current) >= 3:  # trava de segurança contra lista vazia ou incompleta
+            n, gone_names = storage.purge_chats_except(current)
+            removed += n
+        if removed:
+            log.info("Faxina do histórico: %d registros removidos%s", removed,
+                     f" (grupos que você saiu: {', '.join(gone_names)})" if gone_names else "")
+        return removed
+
     async def new_groups_loop():
         # Ao ligar: primeiro recupera o que perdeu enquanto estava desligado;
         # depois estuda tudo se a forma de estudar mudou, senão só os grupos novos.
@@ -1401,8 +1420,9 @@ async def main() -> None:
             await catch_up()
         full = storage.get("aprendido", "0") != LEARN_VERSION
         n = await learn_history(user, only_ids, ignore_ids, notify, only_new=not full)
+        cleaned = await cleanup_history()
         last_cal = float(storage.get("calibrado_em", "0"))
-        if n or time.time() - last_cal > 86400:
+        if n or cleaned or time.time() - last_cal > 86400:
             await recalibrate()
             storage.set("calibrado_em", str(time.time()))
         while True:

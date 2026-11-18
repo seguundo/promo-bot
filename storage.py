@@ -287,6 +287,27 @@ class Storage:
         if commit:
             self.db.commit()
 
+    def purge_junk_titles(self, is_junk) -> int:
+        """Apaga ofertas cujo "produto" é lixo (decidido por is_junk(título))."""
+        bad = [t for (t,) in self.db.execute("SELECT DISTINCT title FROM offers") if is_junk(t)]
+        n = 0
+        for t in bad:
+            n += self.db.execute("DELETE FROM offers WHERE title = ?", (t,)).rowcount
+        self.db.commit()
+        return n
+
+    def purge_chats_except(self, keep_ids: set[int]) -> tuple[int, list[str]]:
+        """Apaga histórico de grupos que não estão mais na lista (você saiu deles)."""
+        gone = [(r["chat_id"], r["title"]) for r in self.db.execute("SELECT chat_id, title FROM chats")
+                if r["chat_id"] not in keep_ids]
+        n = 0
+        for chat_id, _ in gone:
+            n += self.db.execute("DELETE FROM offers WHERE chat_id = ?", (chat_id,)).rowcount
+            self.db.execute("DELETE FROM coupons WHERE chat_id = ?", (chat_id,))
+            self.db.execute("DELETE FROM chats WHERE chat_id = ?", (chat_id,))
+        self.db.commit()
+        return n, [t or "?" for _, t in gone]
+
     def offers_by_pid(self, pid: str, since_ts: float) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM offers WHERE pid = ? AND ts >= ? ORDER BY ts",
                                (pid, since_ts)).fetchall()
