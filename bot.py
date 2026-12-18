@@ -826,10 +826,25 @@ async def resolve_chats(user: TelegramClient, items: list[str]) -> set[int]:
 
 # ------------------------------------------------------------ principal
 
+#: Endereços oficiais dos servidores do Telegram. A sessão às vezes guarda um
+#: endereço secundário que sai do ar (aconteceu em 16/12/2026 com o 149.154.175.54).
+OFFICIAL_DC = {1: "149.154.175.53", 2: "149.154.167.51", 3: "149.154.175.100",
+               4: "149.154.167.91", 5: "91.108.56.130"}
+
+
+def use_official_dc(client: TelegramClient) -> None:
+    s = client.session
+    ip = OFFICIAL_DC.get(s.dc_id)
+    if ip and s.server_address != ip:
+        log.info("Trocando servidor do Telegram %s -> %s", s.server_address, ip)
+        s.set_dc(s.dc_id, ip, 443)
+
+
 async def main() -> None:
     global OWNER_ID
     bot_state["learn_lock"] = asyncio.Lock()  # novo a cada conexão (cada asyncio.run tem seu laço)
     user = TelegramClient(SESSION, API_ID, API_HASH)
+    use_official_dc(user)
     await user.connect()
     if not await user.is_user_authorized():
         log.error("Sua conta não está logada. Rode antes: python login.py")
@@ -839,6 +854,7 @@ async def main() -> None:
     storage.claim_owner(OWNER_ID)
 
     bot = TelegramClient("bot", API_ID, API_HASH)
+    use_official_dc(bot)
     await bot.start(bot_token=BOT_TOKEN)
     bot_me = await bot.get_me()
     await apply_persona(user, bot, bot_me.username)
